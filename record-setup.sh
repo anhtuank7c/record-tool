@@ -13,7 +13,7 @@ set -euo pipefail
 
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 REC_CMD="$BIN_DIR/record"
-REC_VERSION="1.17.0"
+REC_VERSION="0.0.1"
 
 c_grn=$'\033[32m'; c_ylw=$'\033[33m'; c_red=$'\033[31m'; c_dim=$'\033[2m'; c_rst=$'\033[0m'
 say()  { printf '%s==>%s %s\n' "$c_grn" "$c_rst" "$*"; }
@@ -179,7 +179,7 @@ cat > "$REC_CMD" <<'RECORD_SCRIPT_EOF'
 set -euo pipefail
 
 PROG="record"
-VERSION="1.17.0"
+VERSION="0.0.1"
 SELF="$(readlink -f "${BASH_SOURCE[0]:-$0}" 2>/dev/null || echo "$0")"
 MUTTER_HELPER="${XDG_DATA_HOME:-$HOME/.local/share}/record/mutter-screencast.py"
 MOVE_HELPER="${XDG_DATA_HOME:-$HOME/.local/share}/record/facecam-move.sh"
