@@ -25,6 +25,14 @@ The `record` command itself is distro‑agnostic; only the installer's
 dependency step is package‑manager specific. Other distros can still use it by
 installing the dependencies manually (at minimum `ffmpeg`).
 
+> ⚠️ **Testing status:** so far this has only been tested on **Ubuntu 26.04 LTS**.
+> The RHEL/`dnf` path is written but **untested** — I don't have a Fedora/RHEL
+> box to verify it on. If you run it on Fedora, RHEL, Rocky, Alma, or any other
+> distro, I'd love your feedback: please
+> [open an issue](https://github.com/anhtuank7c/record-tool/issues) with what
+> worked, what broke, and your distro/desktop/session (X11 vs Wayland). More
+> testers and reports are exactly what this project needs to mature. 🙏
+
 ## Install
 
 **Quick install (curl):**
