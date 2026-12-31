@@ -1,6 +1,8 @@
 # record
 
 [![tests](https://github.com/anhtuank7c/record-tool/actions/workflows/test.yml/badge.svg)](https://github.com/anhtuank7c/record-tool/actions/workflows/test.yml)
+[![release](https://img.shields.io/github/v/release/anhtuank7c/record-tool)](https://github.com/anhtuank7c/record-tool/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/anhtuank7c/record-tool/total)](https://github.com/anhtuank7c/record-tool/releases)
 
 A small `ffmpeg`-based recorder for Linux. One script installs a `record`
 command that captures the screen, the microphone, a webcam, or the screen with
@@ -34,8 +36,12 @@ desktop, and X11 vs Wayland).
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/anhtuank7c/record-tool/main/record-setup.sh | bash
+curl -fsSL https://github.com/anhtuank7c/record-tool/releases/latest/download/record-setup.sh | bash
 ```
+
+This fetches the installer from the latest release. For the newest unreleased
+changes, use the `main` copy instead:
+`https://raw.githubusercontent.com/anhtuank7c/record-tool/main/record-setup.sh`.
 
 Or clone and run, which lets you read the script first:
 
