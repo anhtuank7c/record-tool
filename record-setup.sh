@@ -428,6 +428,7 @@ load_saved_devices() {  # apply saved defaults, unless env/flags already chose
     cam="$(_dev_conf_get cam)"; mic="$(_dev_conf_get mic)"
     [ -z "${RECORD_WEBCAM+x}" ]    && [ -n "$cam" ] && webcam_dev="$cam"
     [ -z "${RECORD_AUDIO_SRC+x}" ] && [ -n "$mic" ] && audio_device="$mic"
+    return 0   # never let a false condition above make this (the last cmd) fail under 'set -e'
 }
 
 list_devices() {  # 'record devices'  (also 'record --list-devices')
@@ -637,6 +638,8 @@ cmd_start() {
     if [ "${1:-}" = "--preset" ] || [ "${1:-}" = "-p" ]; then
         [ -n "${2:-}" ] || die "Usage: $PROG start --preset NAME [extra options]"
         local pname="$2"; shift 2
+        _valid_preset_name "$pname" || die "Invalid preset name '$pname' (no '/' or leading '.')."
+        [ -f "$PRESET_DIR/$pname.conf" ] || die "No preset named '$pname'. See: $PROG presets"
         mapfile -t rargs < <(load_preset "$pname")
         rargs+=("$@")                       # allow overrides after the preset
     else
@@ -940,7 +943,9 @@ finish() {
     if [ -s "$output" ]; then
         local size; size=$(du -h "$output" | cut -f1)
         say "Saved: $output  (${size})"
-        [ "$open_after" = yes ] && [ "$RECORD_BG" != 1 ] && command -v xdg-open >/dev/null 2>&1 && xdg-open "$output" >/dev/null 2>&1 &
+        if [ "$open_after" = yes ] && [ "$RECORD_BG" != 1 ] && command -v xdg-open >/dev/null 2>&1; then
+            xdg-open "$output" >/dev/null 2>&1 &
+        fi
     else
         [ "$RECORD_BG" = 1 ] && { warn "No output produced ($output)."; return 0; }
         die "No output produced ($output)."
