@@ -126,6 +126,40 @@ if have ffmpeg && have ffprobe; then
 
     rec studio "$SANDBOX/does-not-exist.mp4" >/dev/null 2>&1 && bad "missing input accepted" || ok "missing input rejected"
     rec studio "$CLIP" --padding abc         >/dev/null 2>&1 && bad "non-numeric --padding accepted" || ok "non-numeric --padding rejected"
+
+    # ---- frame-level visual checks: is the backdrop actually drawn, and the
+    #      recording actually composited? Use a solid-red clip on a teal backdrop
+    #      (no shadow) so expected pixel colours are known and far apart. ----
+    pixel() {  # pixel <image> <x> <y> -> "R G B"
+        ffmpeg -hide_banner -loglevel error -i "$1" -vf "crop=1:1:$2:$3" \
+            -f rawvideo -pix_fmt rgb24 - 2>/dev/null | od -An -tu1 | tr -s ' ' | sed 's/^ *//;s/ *$//'
+    }
+    near() {  # near "<r g b>" <R> <G> <B> <tol> -> 0 if within tol on every channel
+        local a=($1) R=$2 G=$3 B=$4 tol=$5 dr dg db
+        [ "${#a[@]}" -eq 3 ] || return 1
+        dr=$((a[0]-R)); dg=$((a[1]-G)); db=$((a[2]-B))
+        [ "${dr#-}" -le "$tol" ] && [ "${dg#-}" -le "$tol" ] && [ "${db#-}" -le "$tol" ]
+    }
+    VCLIP="$SANDBOX/red.mp4"
+    ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=red:s=640x360:rate=5:d=1 \
+           -c:v libx264 -pix_fmt yuv420p -t 1 -y "$VCLIP" 2>/dev/null
+    VOUT="$SANDBOX/red-studio.mp4"; VFR="$SANDBOX/red.png"
+    rec studio "$VCLIP" "$VOUT" --bg '#0d9488' --no-shadow >/dev/null 2>&1   # teal = (13,148,136)
+    ffmpeg -hide_banner -loglevel error -i "$VOUT" -frames:v 1 -y "$VFR" 2>/dev/null
+    read -r VW VH < <(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$VOUT" 2>/dev/null | tr ',' ' ')
+    TL=$(pixel "$VFR" 0 0); TR=$(pixel "$VFR" $((VW-1)) 0)
+    BL=$(pixel "$VFR" 0 $((VH-1))); BR=$(pixel "$VFR" $((VW-1)) $((VH-1)))
+    CTR=$(pixel "$VFR" $((VW/2)) $((VH/2)))
+    if near "$TL" 13 148 136 30 && near "$TR" 13 148 136 30 && near "$BL" 13 148 136 30 && near "$BR" 13 148 136 30; then
+        ok "backdrop colour rendered at all four corners"
+    else
+        bad "backdrop corners wrong" "tl=[$TL] tr=[$TR] bl=[$BL] br=[$BR] want ~13,148,136"
+    fi
+    if near "$CTR" 255 0 0 80; then
+        ok "recorded content composited in the centre"
+    else
+        bad "centre is not the recording" "centre=[$CTR] want ~255,0,0 (red)"
+    fi
 else
     skip "studio pipeline" "ffmpeg/ffprobe not installed"
 fi
