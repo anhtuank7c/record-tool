@@ -65,13 +65,11 @@ else
 fi
 
 if have shellcheck; then
-    # Informational: surfaces error-level findings without failing the suite.
-    # Flip `skip`->`bad` below to enforce once you've confirmed it's clean.
+    # Enforced at error level (confirmed clean). Error-level findings fail the suite.
     if msg=$(shellcheck -S error -e SC1090,SC1091 "$INSTALLER" 2>&1); then
         ok "shellcheck clean (error level)"
     else
-        skip "shellcheck" "error-level findings (informational)"
-        printf '%s\n' "$msg" | head -n 15 | sed 's/^/      '"$c_d"'/; s/$/'"$c_0"'/'
+        bad "shellcheck error-level findings" "$(printf '%s' "$msg" | head -n 15)"
     fi
 else
     skip "shellcheck" "not installed"
