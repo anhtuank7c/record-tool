@@ -218,6 +218,7 @@ CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/record"
 PRESET_DIR="$CFG_DIR/presets"
 DEV_CONF="$CFG_DIR/devices.conf"   # saved default mic/webcam (set-mic / set-cam)
 PID_FILE="$STATE_DIR/active.pid"
+START_FILE="$STATE_DIR/active.start"  # kernel start-time of PID_FILE's pid (guards against PID reuse)
 META_FILE="$STATE_DIR/active.meta"
 STOP_FILE="$STATE_DIR/active.stop"
 IND_FILE="$STATE_DIR/active.ind"
@@ -525,10 +526,28 @@ notify() {  # notify <summary> <body> [icon] ; opt-in (RECORD_NOTIFY=1) — the 
         notify-send -a "record" -i "${3:-media-record}" "$1" "${2:-}" >/dev/null 2>&1 || true
 }
 
+_proc_starttime() {  # kernel start-time (clock ticks since boot) of pid $1, else empty
+    # Field 22 of /proc/<pid>/stat. Field 2 (comm) is parenthesised and may itself
+    # contain spaces or ')', so strip through the LAST ') ' first; start-time is then
+    # field 20 of the remainder (which begins at field 3 = state).
+    local st; st=$(cat "/proc/$1/stat" 2>/dev/null) || return 0
+    [ -n "$st" ] || return 0
+    local rest="${st##*) }"
+    awk '{print $20}' <<<"$rest"
+}
+
 is_active() {  # true if a background recording is running
     [ -f "$PID_FILE" ] || return 1
     local p; p=$(cat "$PID_FILE" 2>/dev/null)
-    [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+    [ -n "$p" ] || return 1
+    kill -0 "$p" 2>/dev/null || return 1
+    # Guard against PID reuse: an unrelated process may now hold the recorded pid.
+    # Require its kernel start-time to match the one we stored when the pid was ours.
+    local want cur
+    want=$(cat "$START_FILE" 2>/dev/null || true)
+    [ -n "$want" ] || return 0            # no token (e.g. a pre-upgrade run) -> best effort
+    cur=$(_proc_starttime "$p")
+    [ -z "$cur" ] || [ "$cur" = "$want" ] # can't read /proc now -> assume still ours
 }
 
 start_indicator() {  # start_indicator <mode> ; clickable top-panel tray icon with a Stop action
@@ -565,7 +584,7 @@ runner_cleanup() {  # EXIT trap for ANY recording: tear down + drop the active-s
     else
         notify "Recording stopped" "No output was produced." dialog-warning
     fi
-    rm -f "$PID_FILE" "$STOP_FILE" "$META_FILE" || true
+    rm -f "$PID_FILE" "$START_FILE" "$STOP_FILE" "$META_FILE" || true
 }
 
 startup_countdown() {  # brief "get ready" countdown while the capture pipeline warms up
@@ -649,7 +668,7 @@ cmd_start() {
     case "${rargs[0]}" in audio|screen|cam|video|screencam) :;; *) die "needs a mode first: audio, screen, cam or screencam";; esac
     is_active && die "A recording is already running (pid $(cat "$PID_FILE")). Stop it first: $PROG stop"
     mkdir -p "$STATE_DIR"
-    rm -f "$STOP_FILE" "$RESULT_FILE" "$PID_FILE"
+    rm -f "$STOP_FILE" "$RESULT_FILE" "$PID_FILE" "$START_FILE"
     # the detached runner writes its own PID_FILE/META once it starts
     setsid env RECORD_BG=1 bash "$SELF" __run "${rargs[@]}" >"$LOG_FILE" 2>&1 < /dev/null &
     local i=0
@@ -1232,6 +1251,7 @@ if [ "$RECORD_BG" != 1 ]; then
     rm -f "$STOP_FILE"
 fi
 STOP_WATCH="$STOP_FILE"
+_proc_starttime "$$" >"$START_FILE"   # write the token BEFORE the pid so is_active never sees a pid without it
 echo $$ >"$PID_FILE"
 { echo "mode=$mode"; echo "output=$output"; echo "started=$(date +%s)"; } >"$META_FILE"
 echo "$output" >"$RESULT_FILE"
