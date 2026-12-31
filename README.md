@@ -170,6 +170,42 @@ Override with `RECORD_SCREEN_BACKEND=gnome|wlroots|x11`, the video encoder with
 `RECORD_CAM_STEP` (facecam window sizing & keyboard move), `RECORD_COUNTDOWN`
 (get‑ready seconds before capture; 0 = off, default 3).
 
+## Uninstall
+
+The installer doesn't add system services or autostart entries, so removing it
+is just deleting a few files under your home directory.
+
+```bash
+# 1. stop any running recording first
+record stop 2>/dev/null || true
+
+# 2. remove the command, its helpers, config (presets + saved devices) and state
+rm -f  ~/.local/bin/record
+rm -rf ~/.local/share/record ~/.config/record ~/.local/state/record
+```
+
+**3. (optional) remove the PATH line the installer may have added.** If
+`~/.local/bin` wasn't already on your `PATH`, the installer appended this block
+to `~/.bashrc` and `~/.profile` — open each file and delete it if present:
+
+```bash
+# added by record-setup.sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+### What is left behind (on purpose)
+
+- **Your recordings** in `~/Recordings/` are **not** touched. Delete them
+  yourself if you want: `rm -rf ~/Recordings`.
+- **Installed packages** (`ffmpeg`, `mpv`, `xdotool`, `wf-recorder`,
+  `python3-gi`, GStreamer, `v4l-utils`, `pulseaudio-utils`, the AppIndicator
+  typelib) are left in place, since other programs may use them. Remove any you
+  no longer need with your package manager, e.g.
+  `sudo apt remove ffmpeg mpv` (Debian) or `sudo dnf remove ffmpeg mpv` (RHEL).
+
+> If you installed with custom locations (`BIN_DIR`, `RECORD_DIR`, or the
+> `XDG_*` variables), adjust the paths above to match.
+
 ## License
 
 [MIT](LICENSE)
