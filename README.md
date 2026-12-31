@@ -1,5 +1,7 @@
 # record
 
+[![tests](https://github.com/anhtuank7c/record-tool/actions/workflows/test.yml/badge.svg)](https://github.com/anhtuank7c/record-tool/actions/workflows/test.yml)
+
 A small `ffmpeg`-based recorder for Linux. One script installs a `record`
 command that captures the screen, the microphone, a webcam, or the screen with
 a live movable webcam window. Recordings run in the background; stop them with
@@ -187,6 +189,21 @@ Optional: `pactl` (audio source list), `v4l-utils` (webcam names), `mpv`
 `RECORD_OUTPUT`, `RECORD_VENC`, `RECORD_CAM_SIZES` / `RECORD_CAM_LEVEL` /
 `RECORD_CAM_STEP` (facecam sizing and move), `RECORD_COUNTDOWN` (get-ready
 seconds; 0 = off, default 3).
+
+## Development
+
+Run the test suite (hardware-free: it exercises the generated `record` command
+in an isolated sandbox using ffmpeg's synthetic sources — no screen, mic, or
+webcam, no sudo, and it doesn't touch your real config):
+
+```bash
+bash test/run-tests.sh
+```
+
+It covers syntax of every generated file, the Python helpers, CLI validation,
+preset handling, and the full studio pipeline (all backdrops, shadow, padding).
+Requires `ffmpeg`/`ffprobe`; `shellcheck` and `python3` checks run when present.
+CI runs the same script on every push ([Actions](../../actions)).
 
 ## Uninstall
 

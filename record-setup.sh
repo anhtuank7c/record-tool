@@ -772,7 +772,8 @@ cmd_presets() {
         local n; n=$(basename "$f" .conf)
         printf "  %-16s %s\n" "$n" "$(tr '\n' ' ' <"$f")"
     done
-    [ "$any" = no ] && echo "  (none yet — create one with: $PROG save-preset NAME <mode> [options])"
+    if [ "$any" = no ]; then echo "  (none yet — create one with: $PROG save-preset NAME <mode> [options])"; fi
+    return 0   # last cmd must not fail: 'presets' runs under 'set -e' before the dispatch's exit 0
 }
 
 cmd_save_preset() {
