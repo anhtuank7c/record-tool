@@ -125,6 +125,37 @@ record cam --mirror --zoom 1.5
 record screencam --pip tl --pip-width 360
 ```
 
+## Studio background
+
+A framed, CleanShot-style look for `screen` and `screencam`: the recording is
+padded, given rounded corners and a soft drop shadow, and composited onto a
+backdrop. It runs as a post-processing pass after capture (not live), so it
+never affects the recording framerate and can be re-applied without
+re-recording.
+
+Add it to a recording:
+
+```bash
+record screen --studio                 # default backdrop (indigo gradient)
+record screen --bg sunset              # a gradient preset (implies --studio)
+record screencam --bg '#0d9488'        # a solid colour
+record screencam --bg ~/wallpaper.jpg  # your own image, scaled to fill
+record screen --studio --no-shadow --padding 120 --radius 32
+```
+
+Or restyle any existing video (not just recordings):
+
+```bash
+record studio input.mp4                 # -> input-studio.mp4
+record studio input.mp4 out.mp4 --bg ocean
+```
+
+Options: `--bg VALUE` (a preset — `indigo` (default), `slate`, `sunset`,
+`ocean`, `forest`, `grape`, `rose`, `mono` — or a `#rrggbb` colour, or an image
+file), `--padding PX` (default: width/16), `--radius PX` (default: width/60),
+`--no-shadow`. The pass re-encodes the video, so long or 4K clips take a little
+time.
+
 ## Screen-capture backends
 
 Auto-detected per session:

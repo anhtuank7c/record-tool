@@ -210,6 +210,13 @@ pip_margin="24"                  # facecam margin from the edge, in pixels
 cam_zoom="1"                     # digital zoom on the webcam (1=none, e.g. 1.5, 2)
 cam_mirror="no"                  # mirror (hflip) the facecam preview + recording
 
+# ---------- studio background (post-process screen / screencam into a framed look) ----------
+studio="no"                      # --studio: pad + round + shadow the recording on a backdrop
+studio_bg="indigo"               # --bg: preset name | #rrggbb / 0xrrggbb color | image file
+studio_pad=""                    # --padding px (default: width/16)
+studio_radius=""                 # --radius px  (default: width/60)
+studio_shadow="yes"              # --no-shadow turns the drop shadow off
+
 # ---------- background / state ----------
 RECORD_BG="${RECORD_BG:-0}"      # 1 when running as the detached recorder
 RSTOP=0                          # set by signal/stop to end a wait
@@ -315,6 +322,18 @@ SCREENCAM WINDOW (the live, movable webcam window used by 'screencam')
        Ctrl+0              centre the window.    (corner/move needs xdotool)
      Needs mpv + xdotool.)
 
+STUDIO BACKGROUND (screen / screencam) — a framed look on a backdrop, applied
+after recording (padding + rounded corners + drop shadow, like CleanShot studio).
+      --studio             Frame the recording on a backdrop when it finishes
+      --bg VALUE           Backdrop: a preset (indigo[def] slate sunset ocean
+                           forest grape rose mono), a #rrggbb colour, or an image
+                           file. Implies --studio.
+      --padding PX         Gap around the content (default: width/16)
+      --radius PX          Corner radius (default: width/60)
+      --no-shadow          Turn the drop shadow off
+  Restyle an existing video (any file, not just recordings):
+      ${PROG} studio <input> [output] [--bg .. --padding .. --radius .. --no-shadow]
+
 EXAMPLES
   ${PROG} audio                           # mic, in the background; ${PROG} stop to finish
   ${PROG} audio -f wav -o notes.wav -t 30
@@ -332,6 +351,10 @@ EXAMPLES
   ${PROG} set-mic 1                        # remember mic #1 as the default
   ${PROG} screencam                       # screen + webcam window + mic
   ${PROG} screencam --pip tl --pip-width 360
+  ${PROG} screen --studio                 # screen, framed on a backdrop when it finishes
+  ${PROG} screen --bg sunset              # studio look with the 'sunset' gradient
+  ${PROG} screencam --bg ~/wall.jpg       # backdrop from your own image
+  ${PROG} studio clip.mp4 --bg ocean      # restyle an existing video -> clip-studio.mp4
 
   # control (any mode)
   ${PROG} status                          # what's recording now
@@ -772,6 +795,129 @@ cmd_delete_preset() {
     rm -f "$f"; say "Deleted preset '$name'."
 }
 
+# ---------------- studio background (CleanShot-style framed look) ----------------
+# Post-processing only: the recording is captured normally, then padded, given
+# rounded corners + a drop shadow, and composited onto a backdrop. Kept out of the
+# live capture path on purpose (per-pixel rounding + blur would risk dropped frames).
+_studio_bg_preset() {  # name -> "c0 c1" gradient stops, or nonzero if not a preset
+    case "$1" in
+        indigo) echo "0x0b1020 0x5b21b6";;  slate)  echo "0x0f172a 0x475569";;
+        sunset) echo "0xff7e5f 0xfeb47b";;  ocean)  echo "0x2193b0 0x6dd5ed";;
+        forest) echo "0x134e5e 0x71b280";;  grape)  echo "0x41295a 0x2f0743";;
+        rose)   echo "0x642b73 0xc6426e";;  mono)   echo "0x111111 0x444444";;
+        *) return 1;;
+    esac
+}
+
+apply_studio() {  # apply_studio <infile> <outfile> ; uses studio_* / fps / vcodec / v_crf / format
+    local in="$1" out="$2"
+    command -v ffmpeg  >/dev/null 2>&1 || { warn "studio: ffmpeg not found."; return 1; }
+    command -v ffprobe >/dev/null 2>&1 || { warn "studio: ffprobe not found."; return 1; }
+    local W H
+    read -r W H < <(ffprobe -v error -select_streams v:0 -show_entries stream=width,height \
+                    -of csv=p=0 "$in" 2>/dev/null | tr ',' ' ')
+    [ -n "${W:-}" ] && [ -n "${H:-}" ] || { warn "studio: can't read video size of $in."; return 1; }
+    local P="${studio_pad:-$((W/16))}" R="${studio_radius:-$((W/60))}"
+    local iw=$((W-2*P)) ih=$((H-2*P)) cw ch
+    [ "$iw" -lt 2 ] && iw=2; [ "$ih" -lt 2 ] && ih=2
+    if [ $((W*ih)) -le $((iw*H)) ]; then ch=$ih; cw=$((W*ih/H)); else cw=$iw; ch=$((H*iw/W)); fi
+    cw=$((cw-cw%2)); ch=$((ch-ch%2)); [ "$cw" -lt 2 ] && cw=2; [ "$ch" -lt 2 ] && ch=2
+    local ox=$(((W-cw)/2)) oy=$(((H-ch)/2))
+
+    # backdrop input: gradient preset | image file | solid colour
+    local -a bgin; local pair c0 c1
+    if pair=$(_studio_bg_preset "$studio_bg"); then
+        read -r c0 c1 <<<"$pair"
+        bgin=(-f lavfi -i "gradients=s=${W}x${H}:c0=${c0}:c1=${c1}:x0=0:y0=0:x1=${W}:y1=${H}")
+    elif [ -f "$studio_bg" ]; then
+        bgin=(-i "$studio_bg")
+    else
+        local col="$studio_bg"; case "$col" in \#*) col="0x${col#\#}";; esac
+        bgin=(-f lavfi -i "color=c=${col}:s=${W}x${H}")
+    fi
+
+    # rounded-corner alpha mask: built once (single frame), reused every video frame
+    local mask; mask="$(mktemp --suffix=.png "${TMPDIR:-/tmp}/record-studio-mask.XXXXXX")"
+    if ! ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=black:s=${cw}x${ch}" \
+          -vf "format=gray,geq=lum='if(gt(abs(W/2-X),W/2-${R})*gt(abs(H/2-Y),H/2-${R}),if(lte(hypot(abs(W/2-X)-(W/2-${R}),abs(H/2-Y)-(H/2-${R})),${R}),255,0),255)'" \
+          -frames:v 1 -y "$mask" </dev/null >/dev/null 2>&1; then
+        warn "studio: couldn't build the corner mask."; rm -f "$mask"; return 1
+    fi
+
+    # self-contained encoder args (video_encode_args/container_args are defined later in the file)
+    local vargs cargs
+    case "${vcodec:-libx264}" in
+        libvpx-vp9) vargs="-c:v libvpx-vp9 -b:v 0 -crf ${v_crf:-20} -row-mt 1 -pix_fmt yuv420p";;
+        *)          vargs="-c:v ${vcodec:-libx264} -preset veryfast -crf ${v_crf:-20} -pix_fmt yuv420p";;
+    esac
+    case "${format:-mp4}" in mp4|mov) cargs="-movflags +faststart";; *) cargs="";; esac
+
+    local fc bgfit="scale=$W:$H:force_original_aspect_ratio=increase,crop=$W:$H,setsar=1"
+    if [ "$studio_shadow" = yes ]; then
+        fc="[0:v]scale=$cw:$ch,format=rgba[c];[c][2:v]alphamerge[rc];[rc]split[fg][s];"
+        fc+="[s]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.5,gblur=sigma=12[sh];"
+        fc+="[1:v]$bgfit[bgz];[bgz][sh]overlay=$ox:$((oy+22)):shortest=1[bgs];"
+        fc+="[bgs][fg]overlay=$ox:$oy:shortest=1[outv]"
+    else
+        fc="[0:v]scale=$cw:$ch,format=rgba[c];[c][2:v]alphamerge[fg];"
+        fc+="[1:v]$bgfit[bgz];[bgz][fg]overlay=$ox:$oy:shortest=1[outv]"
+    fi
+
+    say "Applying studio background (bg=$studio_bg, pad=$P, radius=$R, shadow=$studio_shadow)…"
+    # shellcheck disable=SC2086
+    if ffmpeg -hide_banner -loglevel error -y -i "$in" "${bgin[@]}" -i "$mask" \
+         -filter_complex "$fc" -map "[outv]" -map 0:a? $vargs -r "$fps" -c:a copy $cargs "$out" </dev/null; then
+        rm -f "$mask"; return 0
+    fi
+    rm -f "$mask"; warn "studio: compositing failed."; return 1
+}
+
+maybe_studio() {  # run the studio pass in place on $output, for screen/screencam with --studio
+    [ "$studio" = yes ] || return 0
+    [ -s "$output" ] || return 0
+    local tmp; tmp="$(mktemp --suffix=".$ext" "${TMPDIR:-/tmp}/record-studio.XXXXXX")"
+    if apply_studio "$output" "$tmp" && [ -s "$tmp" ]; then
+        mv -f "$tmp" "$output"
+    else
+        rm -f "$tmp"; warn "Studio pass failed; kept the plain recording ($output)."
+    fi
+    return 0
+}
+
+cmd_studio() {  # record studio <input> [output] [--bg .. --padding .. --radius .. --no-shadow]
+    local input="" out=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --bg|--background) studio_bg="$2"; shift 2;;
+            --padding|--pad)   [[ "$2" =~ ^[0-9]+$ ]] || die "--padding must be a number (pixels)."; studio_pad="$2"; shift 2;;
+            --radius)          [[ "$2" =~ ^[0-9]+$ ]] || die "--radius must be a number (pixels)."; studio_radius="$2"; shift 2;;
+            --shadow)          studio_shadow="yes"; shift;;
+            --no-shadow)       studio_shadow="no"; shift;;
+            -h|--help)         usage; exit 0;;
+            -*)                die "Unknown studio option: $1";;
+            *) if [ -z "$input" ]; then input="$1"; elif [ -z "$out" ]; then out="$1"; else die "studio: too many arguments ('$1')."; fi; shift;;
+        esac
+    done
+    [ -n "$input" ] || die "Usage: $PROG studio <input-video> [output] [--bg NAME|#hex|image] [--padding PX] [--radius PX] [--no-shadow]"
+    [ -f "$input" ] || die "No such file: $input"
+    command -v ffprobe >/dev/null 2>&1 || die "studio needs ffprobe (install ffmpeg)."
+    if [ -z "$out" ]; then
+        local d b e; d="$(dirname "$input")"; b="$(basename "$input")"; e="${b##*.}"; b="${b%.*}"
+        out="$d/${b}-studio.${e}"
+    fi
+    # derive encode settings apply_studio reads from globals
+    fps="$(ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of csv=p=0 "$input" 2>/dev/null \
+           | awk -F/ 'NR==1{ if ($2>0) printf "%d",$1/$2; else printf "%s",$1 }')"
+    { [ -n "$fps" ] && [ "$fps" -gt 0 ] 2>/dev/null; } || fps=30
+    format="${out##*.}"; format="${format,,}"
+    case "$format" in mp4|mov|mkv) vcodec="libx264";; webm) vcodec="libvpx-vp9";; *) format="mp4"; vcodec="libx264"; out="${out%.*}.mp4";; esac
+    v_crf=20
+    apply_studio "$input" "$out" || die "Studio pass failed."
+    [ -s "$out" ] || die "No output produced."
+    local size; size=$(du -h "$out" 2>/dev/null | cut -f1)
+    say "Saved: $out  (${size:-?})"
+}
+
 # ---------- top-level command dispatch ----------
 case "${1:-}" in
     start)                   shift; cmd_start "$@"; exit $?;;
@@ -783,6 +929,7 @@ case "${1:-}" in
     devices|list-devices)    shift; list_devices; exit 0;;
     set-cam|set-camera|set-webcam) shift; cmd_set_cam "$@"; exit $?;;
     set-mic|set-microphone|set-audio) shift; cmd_set_mic "$@"; exit $?;;
+    studio)                  shift; cmd_studio "$@"; exit $?;;
     __run)                   shift; RECORD_BG=1; STOP_WATCH="$STOP_FILE";;  # fall through to record
 esac
 
@@ -832,6 +979,13 @@ while [ $# -gt 0 ]; do
         --zoom|--cam-zoom)  cam_zoom="$2"; shift 2;;
         --mirror)           cam_mirror="yes"; shift;;
         --no-mirror)        cam_mirror="no"; shift;;
+        --studio)           studio="yes"; shift;;
+        --no-studio)        studio="no"; shift;;
+        --bg|--background)  studio_bg="$2"; studio="yes"; shift 2;;
+        --padding|--pad)    [[ "$2" =~ ^[0-9]+$ ]] || die "--padding must be a number (pixels)."; studio_pad="$2"; studio="yes"; shift 2;;
+        --radius)           [[ "$2" =~ ^[0-9]+$ ]] || die "--radius must be a number (pixels)."; studio_radius="$2"; studio="yes"; shift 2;;
+        --shadow)           studio_shadow="yes"; shift;;
+        --no-shadow)        studio_shadow="no"; shift;;
         --overlay|--no-overlay|--overlay-all) shift;;   # removed feature; accepted & ignored
         --open)             open_after="yes"; shift;;
         -F|--foreground)    shift;;   # routing handled above; stay in the terminal (Enter/Ctrl+C to stop)
@@ -1293,6 +1447,7 @@ if [ "$mode" = screencam ]; then
     do_screen_record             # captures the whole screen (facecam window included) + mic
 
     cleanup_preview              # close the window promptly; runner_cleanup (EXIT) is the backstop
+    maybe_studio                 # --studio: frame the recording on a backdrop (in place)
     finish
     exit 0
 fi
@@ -1357,6 +1512,7 @@ fi
 
 # -------- screen (no facecam) --------
 do_screen_record
+maybe_studio                     # --studio: frame the recording on a backdrop (in place)
 finish
 exit 0
 RECORD_SCRIPT_EOF
