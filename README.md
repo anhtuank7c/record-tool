@@ -14,7 +14,35 @@ record screencam      # screen + a movable webcam window + mic
 record stop           # finish & save (any mode)
 ```
 
+## Supported distributions
+
+| Family | Package manager | Examples |
+|---|---|---|
+| **Debian** | `apt` | Debian, Ubuntu, Linux Mint, Pop!_OS |
+| **RHEL** | `dnf` / `yum` | Fedora, RHEL, Rocky Linux, AlmaLinux |
+
+The `record` command itself is distro‑agnostic; only the installer's
+dependency step is package‑manager specific. Other distros can still use it by
+installing the dependencies manually (at minimum `ffmpeg`).
+
 ## Install
+
+**Quick install (curl):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anhtuank7c/record-tool/main/record-setup.sh | bash
+```
+
+> Piping a script straight into `bash` runs it immediately. If you'd rather read
+> it first (recommended), download then run:
+>
+> ```bash
+> curl -fsSL -o record-setup.sh https://raw.githubusercontent.com/anhtuank7c/record-tool/main/record-setup.sh
+> less record-setup.sh    # inspect
+> bash record-setup.sh
+> ```
+
+**From a clone:**
 
 ```bash
 git clone https://github.com/anhtuank7c/record-tool.git
@@ -24,11 +52,15 @@ bash record-setup.sh
 
 The installer is **idempotent** — it only installs missing packages and
 (re)writes the `record` command into `~/.local/bin` plus its helpers in
-`~/.local/share/record/`. It supports Debian/Ubuntu (`apt`) and
-Fedora/RHEL/Rocky/Alma (`dnf`). Only `ffmpeg` is strictly required; everything
-else is optional and only unlocks extra features.
+`~/.local/share/record/`. Only `ffmpeg` is strictly required; everything else
+is optional and only unlocks extra features. It uses `sudo` solely to install
+packages. Re-run it any time to upgrade in place.
 
-Re-run it any time to upgrade in place.
+> **Fedora / RHEL:** `ffmpeg`, `mpv`, `x264` and `libav` live in the
+> [RPM Fusion](https://rpmfusion.org/Configuration) repository (RHEL/Rocky/Alma
+> also need EPEL). The installer does **not** enable third‑party repos for you —
+> if a dependency is missing it prints the exact `dnf` commands to enable them,
+> then re‑run the installer.
 
 ## Usage
 
