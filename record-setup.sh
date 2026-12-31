@@ -527,9 +527,8 @@ notify() {  # notify <summary> <body> [icon] ; opt-in (RECORD_NOTIFY=1) — the 
 }
 
 _proc_starttime() {  # kernel start-time (clock ticks since boot) of pid $1, else empty
-    # Field 22 of /proc/<pid>/stat. Field 2 (comm) is parenthesised and may itself
-    # contain spaces or ')', so strip through the LAST ') ' first; start-time is then
-    # field 20 of the remainder (which begins at field 3 = state).
+    # start-time = field 22 of /proc/<pid>/stat. comm (field 2) can contain spaces
+    # and ')', so strip through the last ') ' then take field 20 of the rest.
     local st; st=$(cat "/proc/$1/stat" 2>/dev/null) || return 0
     [ -n "$st" ] || return 0
     local rest="${st##*) }"
@@ -1566,9 +1565,8 @@ wid=$(xdotool search --onlyvisible --name 'facecam' 2>/dev/null | head -n1) || e
 read -r SW SH < <(xdotool getdisplaygeometry 2>/dev/null) || exit 0
 [ -n "${SW:-}" ] && [ -n "${SH:-}" ] || exit 0
 X=0; Y=0; WIDTH=0; HEIGHT=0
-# Parse xdotool's --shell output ourselves instead of eval-ing it: only accept the
-# four geometry fields, and only when their value is a plain integer. The case guard
-# keeps the printf -v target restricted to these known names.
+# Parse xdotool --shell output without eval: take only the four geometry fields,
+# and only when numeric (the case guard limits the printf -v target to these names).
 while IFS='=' read -r _k _v; do
     case "$_k" in
         X|Y|WIDTH|HEIGHT) [[ "$_v" =~ ^-?[0-9]+$ ]] && printf -v "$_k" '%s' "$_v";;
