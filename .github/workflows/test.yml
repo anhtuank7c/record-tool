@@ -6,7 +6,9 @@ on:
   workflow_dispatch:   # lets you trigger a run manually from the Actions tab
 
 jobs:
-  test:
+  # Debian family (apt). ubuntu-latest is the closest hosted runner.
+  debian:
+    name: Debian / apt (ubuntu-latest)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -15,6 +17,27 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg shellcheck
+
+      - name: Run test suite
+        run: bash test/run-tests.sh
+
+  # RHEL family (dnf), run in a Fedora container. ffmpeg (with libx264, used by
+  # the studio pipeline) comes from RPM Fusion, exactly as a real Fedora user
+  # enables it per the README.
+  rhel:
+    name: RHEL / dnf (fedora)
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install git (needed by actions/checkout in a container)
+        run: dnf -y install git
+
+      - uses: actions/checkout@v5
+
+      - name: Install dependencies (ffmpeg via RPM Fusion)
+        run: |
+          dnf -y install "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+          dnf -y install ffmpeg ShellCheck gawk python3
 
       - name: Run test suite
         run: bash test/run-tests.sh

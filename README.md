@@ -207,9 +207,15 @@ bash test/run-tests.sh
 ```
 
 It covers syntax of every generated file, the Python helpers, CLI validation,
-preset handling, and the full studio pipeline (all backdrops, shadow, padding).
+preset handling, and the full studio pipeline (all backdrops, shadow, padding,
+plus pixel-level checks that the backdrop and recording actually render).
 Requires `ffmpeg`/`ffprobe`; `shellcheck` and `python3` checks run when present.
-CI runs the same script on every push ([Actions](../../actions)).
+
+CI runs the suite on every push against **both package-manager families**
+([Actions](../../actions)): Debian/`apt` on Ubuntu and RHEL/`dnf` in a Fedora
+container (with `ffmpeg` from RPM Fusion). So the tool itself is exercised on
+both; see the note under [Supported distributions](#supported-distributions)
+for what remains hardware-tested only on Ubuntu.
 
 ## Uninstall
 

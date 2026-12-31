@@ -300,7 +300,7 @@ CAM (webcam only)
   Records the CAMERA itself — only the webcam ever ends up in the file, never the
   screen, no matter where you put the preview window. A live preview opens in an
   ordinary window (move/resize it with your window manager); it shares the camera with
-  the recorder, so it is a view only — it does not shape the file. `--pip-width PX`
+  the recorder, so it is a view only — it does not shape the file. --pip-width PX
   sets the preview window's width (default 480). Needs XVideo for the preview; without
   it (or with --no-window) the webcam is recorded with no preview.
 

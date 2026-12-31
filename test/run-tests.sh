@@ -82,6 +82,10 @@ if [ -n "$v1" ] && [ "$v1" = "$v2" ]; then ok "version strings match ($v1)"; els
 # ---------------------------------------------------------------------------
 section "CLI basics & validation"
 if out=$(rec --help 2>&1) && printf '%s' "$out" | grep -q 'studio'; then ok "--help works and documents studio"; else bad "--help / studio section"; fi
+# --help must be silent on stderr: catches heredoc expansion leaks (e.g. backticks
+# in the help text firing command substitution). help text goes to stdout only.
+helperr=$(rec --help 2>&1 >/dev/null)
+[ -z "$helperr" ] && ok "--help writes nothing to stderr" || bad "--help leaks to stderr" "$helperr"
 rec devices        >/dev/null 2>&1 && ok "devices runs with no hardware"      || bad "devices errored"
 rec frobnicate     >/dev/null 2>&1 && bad "unknown mode accepted"             || ok "unknown mode rejected"
 rec screen -F --nope >/dev/null 2>&1 && bad "unknown option accepted"         || ok "unknown option rejected"
